@@ -1,0 +1,301 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>在 AMD GPU 上部署语音模型，我们踩了哪些坑？ · W7900D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#152c36;font:17px/1.85 system-ui,"PingFang SC",sans-serif;background:#fafbf8}main{max-width:900px;margin:auto;padding:45px 30px 80px}header,footer{display:flex;justify-content:space-between;align-items:center;gap:16px;font:600 13px/1.5 ui-monospace,monospace;color:#006958;letter-spacing:.04em}header{border-top:4px solid;padding:16px 0}footer{margin:46px 0 0;border-top:1px solid #b9cecb;padding-top:20px}
+h1{font-size:clamp(32px,5.2vw,47px);line-height:1.27;letter-spacing:-.04em;margin:36px 0 10px}h1+p{margin:0 0 4px;font-size:15px;color:#546c73}h2{font-size:clamp(21px,3.3vw,27px);line-height:1.45;border-top:1px solid #b9cecb;padding-top:24px;margin:52px 0 16px}strong{color:#005f52}p,li{overflow-wrap:anywhere}code{font-size:.88em}ul{padding-left:1.3em}li{margin-bottom:.8em}
+.scroll{overflow:auto;margin:24px 0}table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums;background:white;white-space:normal}td,th{padding:9px 13px;border-bottom:1px solid #d7e3e0}th{background:#123943;color:white}tr:nth-child(even){background:#edf4f0}td:first-child{font-weight:600}
+section{background:#102f39;color:#fff;padding:28px 32px;margin:38px 0;border-radius:10px;font-variant-numeric:tabular-nums}section h3{font-size:21px;margin:0 0 15px}section p{color:#b9d6d9;font-size:14px;margin:15px 0 0}label{display:inline-block;margin:0 16px 10px 0;font-size:14px}select,button{padding:8px 12px;border:1px solid #7e9ea5;background:#fff;color:#163843;border-radius:6px;font-size:15px;cursor:pointer}select{margin-left:7px}button{background:#0a6b5c;color:white;border:none}article{margin:12px 0 0;border-top:1px solid #437079;padding:16px 0 4px}article b{font-size:17px;color:var(--ink)}.metric{display:grid;grid-template-columns:110px 1fr 174px;align-items:center;gap:10px;margin-top:8px;font-size:15px}.metric span:last-child{text-align:right}.bar{background:#35535e;height:10px;border-radius:3px}.bar div{height:100%;background:var(--ink);border-radius:3px}
+@media(max-width:610px){main{padding:20px 16px 42px}section{padding:20px 14px}.metric{grid-template-columns:1fr auto;gap:4px;font-size:14px}.bar{grid-row:2;grid-column:1/-1}.metric span:last-child{grid-column:2;grid-row:1}body{font-size:16px}footer{flex-wrap:wrap}th,td{font-size:13px;padding:7px 9px}}
+@media print{body{background:white;font-size:11pt}main{padding:0}button{display:none}article,section,table{break-inside:avoid}h2{break-after:avoid}.scroll{overflow:visible}*{print-color-adjust:exact}th,td{font-size:10pt}}
+h1,h2{text-wrap:balance}h1+p+p{font-size:14px;color:#557079;margin:0 0 30px}
+td,th{vertical-align:top;word-break:normal}td[style*="right"]{white-space:nowrap}.wide table{min-width:620px}
+.guide td:first-child{width:22%}.guide td:nth-child(2){width:38%}ol{padding-left:1.4em}
+nav{display:flex;gap:6px 18px;flex-wrap:wrap;margin:26px 0 32px;font-size:15px}nav a{color:#005f52;text-underline-offset:4px}
+figure{margin:24px 0;background:#e9f3ef;border-radius:8px;padding:18px 22px;font-size:15px}figcaption{font-weight:650;margin:0 0 14px}.strip{height:14px;display:flex;background:#c7d4d5;overflow:hidden;border-radius:3px}
+.strip i{background:#087567}.strip em{background:#c45324}figure p{margin:4px 0 12px;font-size:14px}figure p:last-child{margin-bottom:0}figure span{color:#9d3e17;font-weight:bold}section h3+p{margin:0 0 14px}
+@media(max-width:650px){.guide thead{display:none}.guide table,.guide tbody,.guide tr,.guide td{display:block}.guide td:first-child,.guide td:nth-child(2){width:auto}.guide td{padding:2px 14px;border:none;font-size:15px}.guide td:first-child{color:#005f52}.guide td:last-child{color:#3a5762;font-size:14px}.guide tr{padding:10px 0;border-bottom:1px solid #bed4cd}figure{padding:14px}h1{font-size:clamp(26px,7.6vw,32px)}}
+@media print{nav{display:none}figure{break-inside:avoid}.wide table{min-width:0}}
+</style><main><header><span>ROCm / SPEECH INFERENCE</span><span>W7900D · 48 GB</span></header><h1 id="在-amd-gpu-上部署语音模型我们踩了哪些坑">在 AMD GPU 上部署语音模型，<br>我们踩了哪些坑？</h1>
+<p><strong>用一张 48 GB 的 W7900D 实测语音合成与识别</strong></p>
+<p>rocm-omni-bench · 2026 年 12 月</p><nav aria-label="文章导航"><a href="#一张卡能同时服务几个人">同时几路</a><a href="#坑一-声音已经到了马上播却容易卡">播放卡顿</a><a href="#坑二-每秒能生成三秒多语音八路一起播还是跟不上">批量配音</a><a href="#坑三-服务启动了第一批请求可能还很慢">启动慢</a><a href="#坑四-识别任务跑完了检查文字才发现它在反复念同一个词">转写错误</a><a href="#如果明天就要上线先做这三件事">上线清单</a><a href="#附录-测试方法和数据对照">测试方法</a></nav>
+<p>假设你给客服助手加上了语音功能。顾客问“我的快递到哪儿了？”助手查到答案，准备把文字念出来。你会等多久才听到第一句话？它说到一半会不会突然停住？</p>
+<p>我们用一张 AMD Radeon PRO W7900D，让 SGLang-Omni 和 vLLM-Omni 这两套软件分别运行同一个语音合成模型 Qwen3-TTS。在 vLLM-Omni 同时合成 8 路语音的一轮测试中，73 个请求全部成功。可按音频到达的时间模拟播放时，<strong>其中 63 条会在半路停下来</strong>。</p>
+<p>如果今天就要部署，下面是我们会先试的配置。</p>
+<div class="scroll guide"><table>
+<thead>
+<tr>
+<th style="text-align: left;">你最在意什么？</th>
+<th style="text-align: left;">先试这个配置</th>
+<th style="text-align: left;">这次测到了什么？</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">助手尽快开口</td>
+<td style="text-align: left;">SGLang-Omni 同时合成 2 路，先攒 0.4 秒音频</td>
+<td style="text-align: left;">约 0.49 秒开口，310 条里有 1 条卡过</td>
+</tr>
+<tr>
+<td style="text-align: left;">同时多接一路</td>
+<td style="text-align: left;">SGLang-Omni 同时合成 3 路，先攒 0.6 秒音频</td>
+<td style="text-align: left;">约 1.07 秒开口，161 条里没观察到卡顿</td>
+</tr>
+<tr>
+<td style="text-align: left;">给其他模型留显存</td>
+<td style="text-align: left;">vLLM-Omni 从 2 路、0.6 秒缓冲试起</td>
+<td style="text-align: left;">峰值约 16.5 GiB，约 1.62 秒开口，304 条里有 3 条卡过</td>
+</tr>
+</tbody>
+</table></div>
+<p>这里的“开口”从<strong>文字交给语音服务</strong>开始计时，到播放器攒够音频、可以开播为止。表里用的是中位数，也就是把等待时间从短到长排列后排在中间的值。识别顾客的问题、查快递和生成回答还要另外花时间。</p>
+<p>我们记录了每块音频到达客户端的时刻，再按正常语速模拟播放。如果已有的音频播完了，下一块还没到，就记一次卡顿。<strong>这是对真实请求的回放估算</strong>，没有用声卡实听，也没有模拟顾客手机上的网络波动。</p>
+<h2 id="一张卡能同时服务几个人">一张卡能同时服务几个人？</h2>
+<p>先把“几个人”说清楚。十个人打开客服页面，可能只有两个人正听助手回答。我们测的“两路”是让服务一直同时处理两条语音合成请求，一条做完就立刻补上下一条。用它可以估计同时合成几段话比较合适，至于能接待多少在线顾客，还要看大家提问和听回答的频率。</p>
+<p><strong>做实时对话，我们会从两到三路试起。</strong> 用 SGLang-Omni，先攒 0.6 秒声音再播放，三路时 161 条都顺利播完。增加到四路，整张卡每秒交付的音频多了约 15%，但 303 条里有 41 条，合成花的时间已经赶上或超过这句话本身的长度。</p>
+<p>为什么这 41 条里很多还能顺利播完？想象一句话长 5 秒，合成要 5.2 秒。播放器如果等了一会儿才开始播，手上就有一些存量，可以补上这 0.2 秒的差距。一直以这个速度念长文章，存量迟早会用完。这也是我们建议用自己的长回答再试一次的原因。</p>
+<p><strong>显存有限时，选择会变。</strong> 同样跑三路，vLLM-Omni 观测到的显存峰值约 16.5 GiB，SGLang-Omni 约 42.2 GiB。前者给同卡的其他模型留下了更多空间，但三路时要等约 2.91 秒才开口。即便降到两路，仍有两条在播放中停了超过 23 秒。对实时客服来说，这两条值得单独查。</p>
+<p>显存就是显卡上的内存。这两套服务都会预先占用一部分。上面的数字只说明这次启动配置占了多少，无法据此判断模型最少需要多少显存，或两套模型共用一张卡时还能跑多快。</p>
+<h2 id="坑一-声音已经到了马上播却容易卡">坑一　声音已经到了，马上播却容易卡</h2>
+<p>流式合成会把一句话拆成很多小块，生成一块就发一块。播放器可以先存一点再开始播，这部分存量叫<strong>起播缓冲</strong>。把缓冲设为 0.4 秒，意思是“攒够能播 0.4 秒的声音就开播”。从发出请求到攒够这些声音，可能要等更久。</p>
+<p>看一条真实的 SGLang-Omni 四路请求。从发出文字开始计时，下面把时间取整到毫秒。1,000 毫秒等于 1 秒。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align: right;">经过多久</th>
+<th style="text-align: left;">收到的声音</th>
+<th style="text-align: right;">累计收到</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">117 毫秒</td>
+<td style="text-align: left;">第一块，80 毫秒</td>
+<td style="text-align: right;">80 毫秒</td>
+</tr>
+<tr>
+<td style="text-align: right;">218 毫秒</td>
+<td style="text-align: left;">第二块，160 毫秒</td>
+<td style="text-align: right;">240 毫秒</td>
+</tr>
+<tr>
+<td style="text-align: right;">607 毫秒</td>
+<td style="text-align: left;">第三块，320 毫秒</td>
+<td style="text-align: right;">560 毫秒</td>
+</tr>
+<tr>
+<td style="text-align: right;">1,231 毫秒</td>
+<td style="text-align: left;">第四块，640 毫秒</td>
+<td style="text-align: right;">1,200 毫秒</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>先攒 400 毫秒。</strong> 第三块一到就可以开播。手里的 560 毫秒声音会在第 1,167 毫秒播完。第四块到第 1,231 毫秒才来，中间就空了 <strong>64 毫秒</strong>。</p>
+<p><strong>先攒 600 毫秒。</strong> 第三块到达时还差 40 毫秒，播放器只能等第四块一起到。这一次开口晚了 624 毫秒，但开口时已经存了 1.2 秒声音，整句话顺利播完。</p>
+<figure><figcaption>同一句话，发出请求后的前 2 秒</figcaption>
+<div class="strip" aria-hidden="true"><i style="margin-left:30.35%;width:28%"></i><em style="width:3.2%"></em><i style="width:38.45%"></i></div>
+<p>先攒 400 毫秒　·　第 607 毫秒开播，中间<span>停了 64 毫秒</span></p>
+<div class="strip" aria-hidden="true"><i style="margin-left:61.55%;width:38.45%"></i></div>
+<p>先攒 600 毫秒　·　第 1,231 毫秒开播，此后连续播放</p>
+<p>灰色表示等待开播，绿色表示正在播放，<span>橙色表示播放中断</span>。</p></figure><p>把同样的调整用到这一批全部 303 条请求上，结果如下。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align: left;">先攒多少声音</th>
+<th style="text-align: right;">通常等多久开口</th>
+<th style="text-align: right;">中途卡过的请求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">0.4 秒</td>
+<td style="text-align: right;">0.62 秒</td>
+<td style="text-align: right;">294 条，约 97%</td>
+</tr>
+<tr>
+<td style="text-align: left;">0.6 秒</td>
+<td style="text-align: right;">1.24 秒</td>
+<td style="text-align: right;">3 条，约 1%</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>只改播放器，卡过的请求就从 294 条降到 3 条。</strong> 代价是开口大约晚了 0.62 秒。这里的 97% 表示有多少条至少停过一次，哪怕只停了几十毫秒也算。</p>
+<p>换成 vLLM-Omni，照搬这个改法却没有效果。四路时，它发来的第一块通常只有 0.08 秒，第二块通常就有 2 秒。无论先攒 0.4 秒还是 0.6 秒，通常都得等第二块。两次回放的开口时间中位数都是 4.01 秒，卡过的也都是 231 条中的 78 条。</p>
+<section><h3>先攒多少声音再开播？</h3>
+<p>先保持 4 路，把 0.4 秒换成 0.6 秒。观察两套服务分别要多等多久、少卡了多少条。</p>
+<label>同时合成<select id="conc"><option value="2">2 路</option><option value="3">3 路</option><option value="4" selected>4 路</option></select></label>
+<label>先攒音频<select id="buffer"><option value="100">0.1 秒</option><option value="200">0.2 秒</option><option value="400" selected>0.4 秒</option><option value="600">0.6 秒</option><option value="800">0.8 秒</option><option value="1000">1.0 秒</option></select></label>
+<div id="plot" aria-live="polite"></div><p>第一条显示开播等待时间的中位数，满格是 5 秒。第二条显示至少卡过一次的请求占比，满格是 100%。同一路数下，调整缓冲用的都是同一批请求记录。</p></section>
+<h2 id="坑二-每秒能生成三秒多语音八路一起播还是跟不上">坑二　每秒能生成三秒多语音，八路一起播还是跟不上</h2>
+<p>回到开头那 73 条请求。我们用 vLLM-Omni 连续跑了 3 分钟，始终保持八路合成。服务为每条请求都返回了表示成功的 HTTP 200，客户端也确实收到了有效音频。</p>
+<p>把八路收到的音频加在一起，<strong>每过 1 秒，客户端能收到 3.44 秒声音</strong>。如果工作是给一批文章配音，文件做好后再听，这是个有用的产量指标。</p>
+<p>但假设八个人都在连续听，每过 1 秒就要消耗 <strong>8 秒声音</strong>。即使把 3.44 秒平均分，每人也只能分到约 0.43 秒。提前攒一点可以推迟卡顿，长时间播下去仍然供不上。</p>
+<p>按 0.6 秒缓冲回放这 73 条请求，63 条中途卡过，其中 60 条至少有一次连续停顿超过 1 秒。每条语音最终都传完了，但播放器在需要下一段声音时常常还得等。</p>
+<p><strong>做配音看总产量，做对话还得看每一路能否跟上。</strong> 在 SGLang-Omni 的另一次测试里，32 路合计每秒收到了 5.96 秒声音，是这组配置里测到的最高值。但按相同缓冲回放，170 条全部卡过。要批量导出文件，可以试更高并发。要边生成边听，就要逐路检查播放是否连贯。</p>
+<h2 id="坑三-服务启动了第一批请求可能还很慢">坑三　服务启动了，第一批请求可能还很慢</h2>
+<p>在 AMD 显卡上，ROCm 提供了运行模型所需的软件环境。我们发现，即使服务已经能接请求，刚开始和跑过一阵子的速度也可能差很多。</p>
+<p>我们让同一个 vLLM-Omni 服务连续跑两轮八路测试，中间没有重启。每轮先试跑 30 秒，再正式测 3 分钟。下表看的是所有请求合起来，每秒收到了多少秒声音。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align: left;">测试</th>
+<th style="text-align: right;">第 1 分钟</th>
+<th style="text-align: right;">第 2 分钟</th>
+<th style="text-align: right;">第 3 分钟</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">第一轮</td>
+<td style="text-align: right;">1.34 秒</td>
+<td style="text-align: right;">3.52 秒</td>
+<td style="text-align: right;">3.49 秒</td>
+</tr>
+<tr>
+<td style="text-align: left;">同一服务再跑一轮</td>
+<td style="text-align: right;">3.38 秒</td>
+<td style="text-align: right;">3.54 秒</td>
+<td style="text-align: right;">3.42 秒</td>
+</tr>
+</tbody>
+</table></div>
+<p>第一轮最慢的时候，日志里出现了 208 行来自 MIOpen 的信息。它是 ROCm 里负责一部分神经网络计算的库。部分日志提示，某些计算方法需要临时空间，当时可用的空间为零。第二轮没有看到同类信息。</p>
+<p>这是一条排查线索。两轮输入的起始位置不同，我们也没有单独改变 MIOpen 的设置来验证因果关系。<strong>现有数据还不足以把减速归因于 ROCm。</strong> 而且，开头那 63 条卡过的请求，恰恰来自速度更稳定的第二轮。</p>
+<p>我们会把“刚启动时有多慢”和“跑稳后能否连续播放”分开验收。上线前用短句、长句都试几次，再按预计的同时请求数跑一轮。只发一句“你好”就宣布服务就绪，很容易漏掉问题。</p>
+<h2 id="坑四-识别任务跑完了检查文字才发现它在反复念同一个词">坑四　转写任务完成了，同一个词却写了几十遍</h2>
+<p>前面说的是把文字变成声音，叫语音合成。客服助手还要做另一件事，听懂顾客在问什么。第一步是语音识别，也就是把录音转成文字。</p>
+<p>这次我们用 Whisper-large-v3 识别同一批 650 段英文录音。这里有两个容易混淆的名字。前面合成语音用的是 <strong>vLLM-Omni 0.30.0</strong>，下面出现重复文字的是<strong>原生 vLLM 0.19.0</strong>。</p>
+<p>我们把识别结果与参考文本对照。每多写、少写或写错一个词，就算一次错误，再用错误总数除以参考词数，得到词错误率。举个例子，录音里只说了一次“谢谢”，识别结果却多写了十次，就会多算十个错误。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align: left;">运行 Whisper 的方式</th>
+<th style="text-align: right;">词错误率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">faster-whisper</td>
+<td style="text-align: right;">1.91%</td>
+</tr>
+<tr>
+<td style="text-align: left;">whisper.cpp，单路</td>
+<td style="text-align: right;">2.06%</td>
+</tr>
+<tr>
+<td style="text-align: left;">Transformers</td>
+<td style="text-align: right;">2.07%</td>
+</tr>
+<tr>
+<td style="text-align: left;">原生 vLLM，单路</td>
+<td style="text-align: right;">4.86%</td>
+</tr>
+<tr>
+<td style="text-align: left;">原生 vLLM，八路</td>
+<td style="text-align: right;">23.85%</td>
+</tr>
+<tr>
+<td style="text-align: left;">原生 vLLM，三十二路</td>
+<td style="text-align: right;">16.35%</td>
+</tr>
+</tbody>
+</table></div>
+<p>最值得看的是八路那一行。我们按错误数把录音从高到低排了一遍，发现<strong>仅 5 段录音就贡献了全部错误的 76.5%</strong>。有些输出把很短的片段翻来覆去地写。23.85% 这个数字很难告诉你哪里出了问题，打开错误最多的几条转写就清楚了。</p>
+<p>在这张卡上做英文转写，我们会先试 faster-whisper 或 whisper.cpp。原生 vLLM 这次的异常只在特定版本和配置下得到验证。各实现的解码设置也有差异，单看这张表无法确定问题出在哪层。</p>
+<h2 id="如果明天就要上线先做这三件事">如果明天就要上线，先做这三件事</h2>
+<ol type="1">
+<li><strong>用自己的句子试两路。</strong> 把“您好”和一整段退换货说明都放进去。记下从发出文字到开始播放花了多久，再找出停顿最长的那一句。</li>
+<li><strong>一次只改一个设置。</strong> 先固定两路，把起播缓冲从 0.4 秒换到 0.6 秒，比较多等了多久、少卡了多少条。满意后再加到三路。等得太久和中途断音，是两个不同的问题。</li>
+<li><strong>给语音识别留一套有正确答案的录音。</strong> 每次升级或提高并发，都跑一遍相同录音，打开错误最多的五条。检查有没有重复、漏句或提前结束。</li>
+</ol>
+<hr />
+<h2 id="附录-测试方法和数据对照">附录　测试方法和数据对照</h2>
+<h3 id="测了什么">测了什么</h3>
+<ul>
+<li><strong>硬件与模型</strong>　单张 AMD Radeon PRO W7900D，48 GB，<code>gfx1100</code>，主机 ROCm 7.2.4。语音合成使用 <code>Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign</code>，模型修订 <code>5ecdb67327fd</code>。客户端接收 24 kHz、单声道、16 位 PCM 音频。</li>
+<li><strong>两套服务</strong>　SGLang-Omni 使用 <code>d74c09db0</code> 加历史 ROCM-002 补丁，搭配 SGLang 0.5.23 和 PyTorch 2.10.0。vLLM-Omni 0.30.0 搭配 vLLM 0.30.0+rocm723、PyTorch 2.12.0 构建和包内 Qwen3-TTS 配置。两侧关闭 AITER。结论适用于这两套完整配置。</li>
+<li><strong>样本</strong>　14 个连续测量时段，共 2,175 个在时段内发起的有效请求。两路、三路、四路分别测 15、6、10 分钟，轮换 60 条中英文输入。三路和四路按长短分组、中英交错。正文的八路首轮和复跑也用中英交错清单。另一次较早的八路测试仅覆盖英文，在数据表中标为 <code>initial_en_only</code>。</li>
+<li><strong>适用范围</strong>　同一条输入会重复使用。高并发单次只测 3 至 4 分钟，不能据此确定吞吐上限。未测真实用户在线人数、物理声卡延迟、手机网络抖动或主观音质。未观察到卡顿的配置也不能保证长期零卡顿。</li>
+</ul>
+<h3 id="怎样读数据表">怎样读数据表</h3>
+<p>下表统一使用 600 毫秒缓冲。开播时间取中位数（P50）。单条合成耗时除以该条音频时长，得到实时因子（RTF）。RTF 达到 1 表示合成用时已达到音频本身的长度。每条请求都从发起跟踪到结束，卡过多次也只计一条。单次最长停顿与累计停顿在数据表中分列。</p>
+<div class="scroll wide" tabindex="0"><table>
+<thead>
+<tr>
+<th style="text-align: left;">服务</th>
+<th style="text-align: right;">同时合成</th>
+<th style="text-align: right;">每秒收到的音频</th>
+<th style="text-align: right;">开播中位数</th>
+<th style="text-align: right;">卡过的请求</th>
+<th style="text-align: right;">RTF ≥ 1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">SGLang-Omni</td>
+<td style="text-align: right;">2 路</td>
+<td style="text-align: right;">2.87 秒</td>
+<td style="text-align: right;">0.95 秒</td>
+<td style="text-align: right;">0/310</td>
+<td style="text-align: right;">0/310</td>
+</tr>
+<tr>
+<td style="text-align: left;">SGLang-Omni</td>
+<td style="text-align: right;">3 路</td>
+<td style="text-align: right;">3.72 秒</td>
+<td style="text-align: right;">1.07 秒</td>
+<td style="text-align: right;">0/161</td>
+<td style="text-align: right;">0/161</td>
+</tr>
+<tr>
+<td style="text-align: left;">SGLang-Omni</td>
+<td style="text-align: right;">4 路</td>
+<td style="text-align: right;">4.26 秒</td>
+<td style="text-align: right;">1.24 秒</td>
+<td style="text-align: right;">3/303</td>
+<td style="text-align: right;">41/303</td>
+</tr>
+<tr>
+<td style="text-align: left;">vLLM-Omni</td>
+<td style="text-align: right;">2 路</td>
+<td style="text-align: right;">2.82 秒</td>
+<td style="text-align: right;">1.62 秒</td>
+<td style="text-align: right;">3/304</td>
+<td style="text-align: right;">12/304</td>
+</tr>
+<tr>
+<td style="text-align: left;">vLLM-Omni</td>
+<td style="text-align: right;">3 路</td>
+<td style="text-align: right;">3.09 秒</td>
+<td style="text-align: right;">2.91 秒</td>
+<td style="text-align: right;">16/132</td>
+<td style="text-align: right;">64/132</td>
+</tr>
+<tr>
+<td style="text-align: left;">vLLM-Omni</td>
+<td style="text-align: right;">4 路</td>
+<td style="text-align: right;">3.20 秒</td>
+<td style="text-align: right;">4.01 秒</td>
+<td style="text-align: right;">78/231</td>
+<td style="text-align: right;">195/231</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>每秒收到的音频</strong>（<code>received_rtfx</code>）按音频块的实际到达时间计算。把测量时段内收到的有效音频秒数加起来，再除以测量时长。即使请求提前开始或稍后才结束，也计入这段时间收到的部分。若只统计从头到尾都在测量时段内的请求，SGLang-Omni 三十二路的结果会从 5.96 倍低估到 4.50 倍。</p>
+<p><strong>语音识别对照</strong>使用 SeedTTS-EN 的 650 段录音和 <code>basic_v1</code> 文本处理规则，共 7,816 个参考词。按正文表格顺序，faster-whisper（CTranslate2 HIP）、whisper.cpp（HIP）、Transformers（SDPA FP16）分别有 149、161、162 次编辑。原生 vLLM（FP16）单路、八路、三十二路分别有 380、1,864、1,278 次编辑。八路错误最多的五条占 1,426 次。</p>
+<p><strong>另一次启动失败</strong>发生在 vLLM-Omni 加载 MiMo-V2.5-ASR 时。音频分词器打印 <code>Running warmup encode/decode...</code> 后进程异常退出，未得到可评分的转写结果，因此没有纳入 Whisper 对照。</p>
+<p>页面底部可下载的汇总数据 CSV 含 14 个测量时段，每个时段按 6 档缓冲回放，共 84 行。各档共用相同的请求记录，不能把六档的请求数相加。仓库报告目录里的复现指南（REPRODUCE.md） 列出了命令和需要自备的模型、输入清单、数据集与补丁。</p>
+<footer><span>ROCM-OMNI-BENCH · W7900D</span><button id="download">下载 84 行汇总 CSV</button></footer></main>
+<script>
+const csv="engine,concurrency,run,warmup_s,window_s,started_n,http_200_valid,unique_inputs,received_rtfx,peak_gib,rtf_ge_1,buffer_ms,start_p50_ms,underrun_n,max_single_gap_ms,requests_single_gap_gt_1s,requests_total_gap_gt_1s,rtf_ge_1_or_single_gap_gt_1s,request_trace_sha256\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,100,262.4,310,479.49,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,200,262.4,310,479.49,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,400,489.2,1,239.49,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,600,951.5,0,0,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,800,951.5,0,0,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,1000,951.5,0,0,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,100,281.9,161,433.52,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,200,281.9,161,433.52,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,400,544.3,32,235.49,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,600,1068.3,0,0,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,800,1068.3,0,0,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,1000,1068.3,0,0,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,100,302.3,303,569.84,0,4,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,200,302.3,303,569.84,0,4,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,400,615.8,294,493.05,0,2,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,600,1239.2,3,457.54,0,0,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,800,1239.2,3,457.54,0,0,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,1000,1239.2,3,457.54,0,0,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,100,513.7,116,937.61,0,111,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,200,513.7,116,937.61,0,111,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,400,969.8,116,697.61,0,91,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,600,1932.9,96,629.11,0,72,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,800,1932.9,96,629.11,0,72,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,1000,1932.9,96,629.11,0,72,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,100,1021.9,119,2842.74,119,119,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,200,1021.9,119,2842.74,119,119,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,400,1805.4,119,2602.74,117,119,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,600,3469.7,117,2600.09,97,108,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,800,3469.7,117,2600.09,97,108,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,1000,3469.7,117,2600.09,97,108,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,100,1790.1,170,3991.61,170,170,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,200,1790.1,170,3991.61,170,170,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,400,3599.7,170,3991.61,170,170,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,600,6879.4,170,3991.61,167,167,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,800,6879.4,170,3991.61,167,167,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,1000,6879.4,170,3991.61,167,167,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,100,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,200,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,400,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,600,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,800,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,1000,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,100,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,200,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,400,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,600,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,800,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,1000,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,100,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,200,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,400,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,600,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,800,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,1000,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,100,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,200,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,400,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,600,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,800,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,1000,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,100,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,200,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,400,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,600,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,800,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,1000,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,100,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,200,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,400,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,600,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,800,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,1000,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,100,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,200,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,400,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,600,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,800,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,1000,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,100,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,200,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,400,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,600,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,800,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,1000,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\n";
+const [columns,...lines]=csv.trim().split(/\r?\n/).map(line=>line.split(','));
+const rows=lines.map(line=>Object.fromEntries(columns.map((key,i)=>[key,line[i]])));
+const c=document.querySelector('#conc'),b=document.querySelector('#buffer');
+function metric(title,ratio,value){return '<div class="metric"><span>'+title+'</span><div class="bar"><div style="width:'+100*ratio+'%"></div></div><span>'+value+'</span></div>'}
+function draw(){
+ document.querySelector('#plot').innerHTML=rows.filter(r=>r.concurrency===c.value&&r.buffer_ms===b.value).map(r=>{
+ const sg=r.engine==='sglang-omni',rate=r.underrun_n/r.started_n;
+ return '<article style="--ink:'+(sg?'#7be5c5':'#ffc681')+'"><b>'+(sg?'SGLang-Omni':'vLLM-Omni')+'</b>'+metric('等多久开口',r.start_p50_ms/5000,(r.start_p50_ms/1000).toFixed(2)+' 秒')+metric('多少条卡过',rate,r.underrun_n+' / '+r.started_n+' 条 · '+(rate*100).toFixed(1)+'%')+'</article>'
+ }).join('')
+}
+b.onchange=c.onchange=draw;draw();
+document.querySelector('#download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='W7900D.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+</script></html>

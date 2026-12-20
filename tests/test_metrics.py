@@ -110,6 +110,18 @@ def test_wav_and_pcm_validation() -> None:
     assert validate_wav_bytes(b"not a wav file").valid is False
     assert validate_wav_bytes(_make_wav_bytes(duration_s=0.0)).valid is False
 
+    # Header declares 0.5s (12000 frames / 24000 PCM bytes), but audio data is missing or truncated.
+    full_wav = _make_wav_bytes(sample_rate=24000, duration_s=0.5)
+    header_only_wav = full_wav[:44]
+    header_only_check = validate_wav_bytes(header_only_wav)
+    assert header_only_check.valid is False
+    assert "no audio frames" in (header_only_check.error or "")
+
+    truncated_wav = full_wav[:44 + 1000]
+    truncated_check = validate_wav_bytes(truncated_wav)
+    assert truncated_check.valid is False
+    assert "truncated WAV" in (truncated_check.error or "")
+
     pcm_ok = validate_pcm_bytes(b"\x00\x00" * 12000, sample_rate=24000)
     assert pcm_ok.valid is True
     assert pcm_ok.duration_s == pytest.approx(0.5)

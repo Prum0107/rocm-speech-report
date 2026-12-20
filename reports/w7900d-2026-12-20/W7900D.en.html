@@ -1,0 +1,304 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Why streaming speech can stall even when every request succeeds · W7900D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#152c36;font:17px/1.68 system-ui,sans-serif;background:#fafbf8}main{max-width:890px;margin:auto;padding:45px 30px 80px}header,footer{display:flex;justify-content:space-between;align-items:center;gap:16px;font:600 13px/1.5 ui-monospace,monospace;color:#006958;letter-spacing:.04em}header{border-top:4px solid;padding:16px 0}footer{margin:46px 0 0;border-top:1px solid #b9cecb;padding-top:20px}
+h1{font-size:clamp(32px,5.2vw,47px);line-height:1.27;letter-spacing:-.04em;margin:36px 0 10px}h1+p{margin:0 0 4px;font-size:15px;color:#546c73}h2{font-size:clamp(21px,3.3vw,27px);line-height:1.45;border-top:1px solid #b9cecb;padding-top:24px;margin:52px 0 16px}strong{color:#005f52}p,li{overflow-wrap:anywhere}code{font-size:.88em}ul{padding-left:1.3em}li{margin-bottom:.8em}
+.scroll{overflow:auto;margin:24px 0}table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums;background:white;white-space:normal}td,th{padding:9px 13px;border-bottom:1px solid #d7e3e0}th{background:#123943;color:white}tr:nth-child(even){background:#edf4f0}td:first-child{font-weight:600}
+section{background:#102f39;color:#fff;padding:28px 32px;margin:38px 0;border-radius:10px;font-variant-numeric:tabular-nums}section h3{font-size:21px;margin:0 0 15px}section p{color:#b9d6d9;font-size:14px;margin:15px 0 0}label{display:inline-block;margin:0 16px 10px 0;font-size:14px}select,button{padding:8px 12px;border:1px solid #7e9ea5;background:#fff;color:#163843;border-radius:6px;font-size:15px;cursor:pointer}select{margin-left:7px}button{background:#0a6b5c;color:white;border:none}article{margin:12px 0 0;border-top:1px solid #437079;padding:16px 0 4px}article b{font-size:17px;color:var(--ink)}.metric{display:grid;grid-template-columns:136px 1fr 178px;align-items:center;gap:10px;margin-top:8px;font-size:15px}.metric span:last-child{text-align:right}.bar{background:#35535e;height:10px;border-radius:3px}.bar div{height:100%;background:var(--ink);border-radius:3px}
+@media(max-width:610px){main{padding:20px 16px 42px}section{padding:20px 14px}.metric{grid-template-columns:1fr auto;gap:4px;font-size:14px}.bar{grid-row:2;grid-column:1/-1}.metric span:last-child{grid-column:2;grid-row:1}body{font-size:16px}footer{flex-wrap:wrap}th,td{font-size:13px;padding:7px 9px}}
+@media print{body{background:white;font-size:11pt}main{padding:0}button{display:none}article,section,table{break-inside:avoid}h2{break-after:avoid}.scroll{overflow:visible}*{print-color-adjust:exact}th,td{font-size:10pt}}
+h1,h2{text-wrap:balance}h1+p+p{font-size:14px;color:#557079;margin:0 0 30px}
+td,th{vertical-align:top;word-break:normal}td[style*="right"]{white-space:nowrap}.wide table{min-width:620px}
+.guide td:first-child{width:22%}.guide td:nth-child(2){width:38%}ol{padding-left:1.4em}
+nav{display:flex;gap:6px 18px;flex-wrap:wrap;margin:26px 0 32px;font-size:15px}nav a{color:#005f52;text-underline-offset:4px}
+figure{margin:24px 0;background:#e9f3ef;border-radius:8px;padding:18px 22px;font-size:15px}figcaption{font-weight:650;margin:0 0 14px}.strip{height:14px;display:flex;background:#c7d4d5;overflow:hidden;border-radius:3px}
+.strip i{background:#087567}.strip em{background:#c45324}figure p{margin:4px 0 12px;font-size:14px}figure p:last-child{margin-bottom:0}figure span{color:#9d3e17;font-weight:bold}section h3+p{margin:0 0 14px}
+@media(max-width:650px){.guide thead{display:none}.guide table,.guide tbody,.guide tr,.guide td{display:block}.guide td:first-child,.guide td:nth-child(2){width:auto}.guide td{padding:2px 14px;border:none;font-size:15px}.guide td:first-child{color:#005f52}.guide td:last-child{color:#3a5762;font-size:14px}.guide tr{padding:10px 0;border-bottom:1px solid #bed4cd}figure{padding:14px}h1{font-size:clamp(26px,7.6vw,32px)}}
+@media print{nav{display:none}figure{break-inside:avoid}.wide table{min-width:0}}
+p,li{text-wrap:pretty}h2{scroll-margin-top:1em}table{line-height:1.48}nav a{text-underline-offset:5px}section h3{line-height:1.3}figure p{line-height:1.5}
+@media(max-width:650px){.guide td:first-child{font-size:16px}.guide td:not(:first-child){padding-top:4px}.guide tr{padding-block:13px}th{overflow-wrap:normal}select{margin-left:0}label{display:flex;align-items:center;justify-content:space-between;margin-right:0}select{min-width:105px}header{font-size:11px}h2{font-size:22px;line-height:1.28}figure{font-size:14px}}
+</style><main><header><span>ROCm / SPEECH INFERENCE</span><span>W7900D · 48 GB</span></header><h1 id="why-streaming-speech-can-stall-even-when-every-request-succeeds">Why streaming speech can stall even when every request succeeds</h1>
+<p><strong>Running Qwen3-TTS and Whisper on a single AMD Radeon PRO W7900D</strong></p>
+<p>rocm-omni-bench · December 2026</p><nav aria-label="Sections"><a href="#how-many-people-can-one-gpu-serve">Capacity</a><a href="#1-starting-playback-sooner-can-break-up-a-sentence">Buffering</a><a href="#2-three-seconds-of-audio-per-second-can-still-leave-eight-listeners-waiting">Throughput</a><a href="#3-a-server-can-accept-traffic-before-it-reaches-full-speed">Warm-up</a><a href="#4-a-completed-transcript-can-repeat-a-word-dozens-of-times">Transcription</a><a href="#three-checks-before-taking-live-calls">Checklist</a><a href="#methods-and-detailed-results">Methods</a></nav>
+<p>A customer asks a voice assistant, “Where’s my package?” The assistant looks up the order and has a reply ready to read aloud. Two things matter to the caller now. How long will it take to hear the first words? Will the assistant pause halfway through the sentence?</p>
+<p>We ran the same text-to-speech model, Qwen3-TTS, on a 48 GB AMD Radeon PRO W7900D using two serving engines, SGLang-Omni and vLLM-Omni. In one vLLM-Omni run with eight concurrent requests, all 73 requests succeeded. When we replayed the timing of the incoming audio with a 600 ms startup buffer, <strong>63 of those 73 responses would have stalled at least once</strong>.</p>
+<p>Here’s where we’d start for a voice assistant. The buffer setting controls how much audio the player collects before it starts speaking.</p>
+<div class="scroll guide"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Goal</th>
+<th style="text-align: left;">Configuration to try</th>
+<th style="text-align: left;">What we observed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Start speaking quickly</td>
+<td style="text-align: left;">SGLang-Omni, 2 concurrent requests, 400 ms buffer</td>
+<td style="text-align: left;">Median start was 0.49 s. 1 of 310 responses stalled.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Handle a third request</td>
+<td style="text-align: left;">SGLang-Omni, 3 concurrent requests, 600 ms buffer</td>
+<td style="text-align: left;">Median start was 1.07 s. None of 161 responses stalled.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Leave GPU memory for another model</td>
+<td style="text-align: left;">vLLM-Omni, 2 concurrent requests, 600 ms buffer</td>
+<td style="text-align: left;">Peak memory was about 16.5 GiB. Median start was 1.62 s. 3 of 304 responses stalled.</td>
+</tr>
+</tbody>
+</table></div>
+<p>We started the clock <strong>when the client sent the text</strong> and stopped it when the player had enough audio to start. The table gives the median wait, so half the responses started sooner and half started later. Recognizing the question, looking up the order and drafting a reply would all add time.</p>
+<p>We recorded when each chunk of audio reached the client and simulated a player consuming it at normal speed. If the player ran out before the next chunk arrived, we counted a stall. <strong>All playback results in this report come from that simulation.</strong> We didn’t play the audio through a physical speaker or simulate jitter on a caller’s mobile connection.</p>
+<h2 id="how-many-people-can-one-gpu-serve">How many people can one GPU serve?</h2>
+<p>Ten people might have the support page open while only two are listening to a reply. To test a concurrency of two, we kept two synthesis requests in flight, starting a new one whenever another finished. That tells us how many replies the GPU can generate at once. The number of customers it can serve also depends on how often they speak and how long each reply lasts.</p>
+<p><strong>For live conversations, we’d start with two or three concurrent requests.</strong> At three, SGLang-Omni delivered all 161 responses without a simulated stall when the player buffered 600 ms of audio. Moving to four increased total audio output by about 15%. But 41 of 303 requests took at least as long to finish as the audio took to play.</p>
+<p>How did most of those 41 responses still play smoothly? Imagine a five-second reply that takes 5.2 seconds to generate. A short wait before playback can give the player enough audio in reserve to cover the 0.2-second shortfall. Keep reading a long article at that rate and the reserve will eventually run out. That’s why we’d include some of our longest replies in a deployment test.</p>
+<p><strong>GPU memory changes the trade-off.</strong> With three concurrent requests, vLLM-Omni peaked at about 16.5 GiB of GPU memory, compared with 42.2 GiB for SGLang-Omni. That left more room for other models, but median playback start for vLLM-Omni was 2.91 seconds. Even at two concurrent requests, two responses had individual stalls longer than 23 seconds. We’d investigate both before taking live calls.</p>
+<p>Both engines reserve some memory up front. These figures describe our launch configurations. We didn’t measure the minimum memory each model needs or how fast either engine would run alongside a second model.</p>
+<h2 id="1-starting-playback-sooner-can-break-up-a-sentence">1. Starting playback sooner can break up a sentence</h2>
+<p>A streaming speech engine sends a sentence in chunks as it generates them. The player can set aside a little audio before it starts. That reserve is the <strong>startup buffer</strong>. A 400 ms setting means “wait until I have 400 ms of sound to play.” Collecting that much sound can take considerably longer than 400 ms.</p>
+<p>Here are the first four chunks from one SGLang-Omni request while four ran concurrently. Times are rounded to the nearest millisecond.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align: right;">Time since request</th>
+<th style="text-align: right;">Audio in this chunk</th>
+<th style="text-align: right;">Total audio received</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">117 ms</td>
+<td style="text-align: right;">80 ms</td>
+<td style="text-align: right;">80 ms</td>
+</tr>
+<tr>
+<td style="text-align: right;">218 ms</td>
+<td style="text-align: right;">160 ms</td>
+<td style="text-align: right;">240 ms</td>
+</tr>
+<tr>
+<td style="text-align: right;">607 ms</td>
+<td style="text-align: right;">320 ms</td>
+<td style="text-align: right;">560 ms</td>
+</tr>
+<tr>
+<td style="text-align: right;">1,231 ms</td>
+<td style="text-align: right;">640 ms</td>
+<td style="text-align: right;">1,200 ms</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>With a 400 ms buffer</strong>, playback starts as soon as the third chunk arrives. The player has 560 ms of audio, enough to get from 607 ms to 1,167 ms. The fourth chunk arrives at 1,231 ms. That leaves a <strong>64 ms gap</strong>.</p>
+<p><strong>With a 600 ms buffer</strong>, the player is still 40 ms short after the third chunk. It has to wait for the entire fourth chunk. Playback starts 624 ms later, now with 1.2 seconds of audio in reserve. The rest of this sentence plays straight through.</p>
+<figure><figcaption>The first two seconds of the same request</figcaption>
+<div class="strip" aria-hidden="true"><i style="margin-left:30.35%;width:28%"></i><em style="width:3.2%"></em><i style="width:38.45%"></i></div>
+<p>400 ms buffer · Playback starts at 607 ms and <span>stalls for 64 ms</span>.</p>
+<div class="strip" aria-hidden="true"><i style="margin-left:61.55%;width:38.45%"></i></div>
+<p>600 ms buffer · Playback starts at 1,231 ms and continues without a gap.</p>
+<p>Gray shows the initial wait, green shows playback and <span>orange marks the stall</span>.</p></figure><p>We tried both settings on the same 303 recorded requests.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Startup buffer</th>
+<th style="text-align: right;">Median wait to hear speech</th>
+<th style="text-align: right;">Responses with at least one stall</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">400 ms</td>
+<td style="text-align: right;">0.62 s</td>
+<td style="text-align: right;">294 of 303 (97%)</td>
+</tr>
+<tr>
+<td style="text-align: left;">600 ms</td>
+<td style="text-align: right;">1.24 s</td>
+<td style="text-align: right;">3 of 303 (1%)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Changing one player setting cut the number of affected responses from 294 to 3.</strong> The trade-off was about 0.62 seconds of extra wait up front. The 97% figure is the share of responses that stalled at least once. A gap of just a few milliseconds counts.</p>
+<p>The same adjustment made no difference for vLLM-Omni at four concurrent requests. Its first chunk typically held 80 ms of audio and its second about two seconds. Both buffer settings generally required waiting for chunk two. Either way, the median wait was 4.01 seconds and 78 of 231 responses stalled.</p>
+<section><h3>How much audio should the player buffer?</h3>
+<p>Keep four requests in flight. Switch from 400 ms to 600 ms and see how many responses avoid a stall and how much longer listeners wait.</p>
+<label>Concurrent requests <select id="conc"><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option></select></label>
+<label>Startup buffer <select id="buffer"><option value="100">100 ms</option><option value="200">200 ms</option><option value="400" selected>400 ms</option><option value="600">600 ms</option><option value="800">800 ms</option><option value="1000">1,000 ms</option></select></label>
+<div id="plot" aria-live="polite"></div><p>The first bar shows the median wait for playback on a scale of 0 to 5 seconds. The second shows the share of responses with at least one stall, from 0 to 100%. Changing the buffer reuses the same recorded requests.</p></section>
+<h2 id="2-three-seconds-of-audio-per-second-can-still-leave-eight-listeners-waiting">2. Three seconds of audio per second can still leave eight listeners waiting</h2>
+<p>Back to those 73 successful requests. We kept eight requests in flight on vLLM-Omni for three minutes. Every request returned HTTP 200 and delivered valid audio.</p>
+<p>Across all eight streams, the client received <strong>3.44 seconds of audio per second of wall time</strong>. That’s a useful measure of output if you’re narrating a batch of articles and people will listen to the finished files later.</p>
+<p>Now imagine eight people listening continuously. Together they consume <strong>eight seconds of audio every second</strong>. Even if the server divided its output evenly, each listener would get only about 0.43 seconds of new audio per second. Buffering buys time, but the player will eventually run out.</p>
+<p>With a 600 ms startup buffer, 63 of the 73 responses stalled in replay. For 60 of them, at least one uninterrupted gap lasted longer than a second. Every request completed, yet the next chunk often arrived too late to play smoothly.</p>
+<p><strong>For batch narration, measure total output. For conversation, check whether each stream keeps up.</strong> In a separate SGLang-Omni test, 32 concurrent requests delivered 5.96 seconds of audio per second, the highest aggregate rate we observed in that series. With the same 600 ms buffer, all 170 responses stalled in replay.</p>
+<h2 id="3-a-server-can-accept-traffic-before-it-reaches-full-speed">3. A server can accept traffic before it reaches full speed</h2>
+<p>ROCm is the software stack we used to run these models on AMD hardware. We wanted to see whether the speed we saw just after startup would hold for the next batch of requests.</p>
+<p>We ran two consecutive tests on the same vLLM-Omni process without restarting it. Both kept eight requests in flight. We allowed 30 seconds of warm-up before each three-minute measurement. Each cell below shows how many seconds of audio the client received per second, summed across all streams.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Run</th>
+<th style="text-align: right;">Minute 1</th>
+<th style="text-align: right;">Minute 2</th>
+<th style="text-align: right;">Minute 3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">First run</td>
+<td style="text-align: right;">1.34 s</td>
+<td style="text-align: right;">3.52 s</td>
+<td style="text-align: right;">3.49 s</td>
+</tr>
+<tr>
+<td style="text-align: left;">Same process, second run</td>
+<td style="text-align: right;">3.38 s</td>
+<td style="text-align: right;">3.54 s</td>
+<td style="text-align: right;">3.42 s</td>
+</tr>
+</tbody>
+</table></div>
+<p>During the first run we saw 208 log lines from MIOpen, a ROCm library that handles some neural network operations. Several warnings said a candidate operation needed temporary workspace and had been given zero bytes. We saw no such messages during the second run.</p>
+<p>The logs give us a lead. The two runs started at different positions in the prompt list, and we didn’t isolate MIOpen in a controlled test. <strong>We can’t attribute the slowdown to ROCm from this evidence.</strong> The 63 stalled responses in the opening example actually came from the steadier second run.</p>
+<p>For deployment, we’d test startup delays and sustained playback separately. Send a mix of short and long prompts, then test at the concurrency you expect in production. A successful “Hello” tells you very little about either problem.</p>
+<h2 id="4-a-completed-transcript-can-repeat-a-word-dozens-of-times">4. A completed transcript can repeat a word dozens of times</h2>
+<p>A voice assistant also needs to turn the caller’s speech into text. To test that part, we ran Whisper-large-v3 on the same 650 English recordings across several implementations.</p>
+<p>One naming detail matters here. We used <strong>vLLM-Omni 0.30.0</strong> for the speech synthesis tests above. The repetition issue below occurred with <strong>native vLLM 0.19.0</strong>.</p>
+<p>We compared each transcript with a reference. Each extra, missing or substituted word counts as one edit. Divide the total number of edits by the number of reference words to get the <strong>word error rate (WER)</strong>. If the speaker says “hello” once and the transcript adds ten more copies, that adds ten errors.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Whisper implementation</th>
+<th style="text-align: right;">Word error rate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">faster-whisper</td>
+<td style="text-align: right;">1.91%</td>
+</tr>
+<tr>
+<td style="text-align: left;">whisper.cpp, 1 request at a time</td>
+<td style="text-align: right;">2.06%</td>
+</tr>
+<tr>
+<td style="text-align: left;">Transformers</td>
+<td style="text-align: right;">2.07%</td>
+</tr>
+<tr>
+<td style="text-align: left;">Native vLLM, 1 request at a time</td>
+<td style="text-align: right;">4.86%</td>
+</tr>
+<tr>
+<td style="text-align: left;">Native vLLM, 8 concurrent requests</td>
+<td style="text-align: right;">23.85%</td>
+</tr>
+<tr>
+<td style="text-align: left;">Native vLLM, 32 concurrent requests</td>
+<td style="text-align: right;">16.35%</td>
+</tr>
+</tbody>
+</table></div>
+<p>The 23.85% result made more sense once we sorted the transcripts by edit count. <strong>Just five of the 650 recordings accounted for 76.5% of all errors</strong> in the eight-request run. Some transcripts repeated short fragments over and over.</p>
+<p>We’d try faster-whisper or whisper.cpp first for English transcription on this card. We observed the repetition issue in a particular native vLLM build and serving configuration. Decoding settings also differed across implementations, so the comparison alone can’t tell us which component caused it.</p>
+<h2 id="three-checks-before-taking-live-calls">Three checks before taking live calls</h2>
+<ol type="1">
+<li><strong>Try two concurrent requests with your own scripts.</strong> Include a short greeting and a full explanation of your returns policy. Measure how long playback takes to start, then inspect the reply with the longest pause.</li>
+<li><strong>Change one setting at a time.</strong> Keep concurrency at two and raise the startup buffer from 400 to 600 ms. How much longer do callers wait? How many replies avoid a stall? If the trade-off works, try three requests at once.</li>
+<li><strong>Keep a small set of recordings with reference transcripts.</strong> After an upgrade or a change in concurrency, rerun the same recordings. Read the five transcripts with the most errors and look for repetition, missing phrases and abrupt endings.</li>
+</ol>
+<hr />
+<h2 id="methods-and-detailed-results">Methods and detailed results</h2>
+<h3 id="test-setup">Test setup</h3>
+<ul>
+<li><strong>Hardware and model.</strong> One 48 GB AMD Radeon PRO W7900D (<code>gfx1100</code>) with ROCm 7.2.4 on the host. We used <code>Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign</code> at revision <code>5ecdb67327fd</code>. The client received 24 kHz mono, 16-bit PCM audio.</li>
+<li><strong>Serving software.</strong> SGLang-Omni at <code>d74c09db0</code> with the historical ROCM-002 patch ran with SGLang 0.5.23 and PyTorch 2.10.0. vLLM-Omni 0.30.0 ran with vLLM 0.30.0+rocm723, a PyTorch 2.12.0 build and the bundled Qwen3-TTS configuration. We disabled AITER on both. The results apply to these two complete setups.</li>
+<li><strong>Workload.</strong> We recorded 2,175 valid requests initiated during 14 measurement windows. Tests at two, three and four concurrent requests lasted 15, 6 and 10 minutes respectively, cycling through 60 English and Chinese prompts. At three and four, we grouped prompts by length and interleaved the two languages. Both eight-request runs discussed above also used the interleaved list. An earlier eight-request window covered English only and appears as <code>initial_en_only</code> in the CSV.</li>
+<li><strong>Limits.</strong> Prompts were reused. Individual high-concurrency windows lasted only three to four minutes, too short to establish maximum throughput. We didn’t measure online user capacity, sound device latency, mobile network jitter or perceived voice quality. A stall-free sample offers no guarantee of stall-free operation over time.</li>
+</ul>
+<h3 id="reading-the-numbers">Reading the numbers</h3>
+<p>All rows below use a 600 ms startup buffer. Median start is the 50th percentile (P50) of the wait for playback. The <strong>real-time factor (RTF)</strong> for one request is the time it took to finish divided by the duration of the audio it produced. At an RTF of 1, generating a reply took as long as playing it.</p>
+<p>We followed every request started inside a measurement window through completion. A response counts once in the stall column even if it paused several times. The CSV counts responses with a single gap over one second and responses with more than one second of total stall time separately. A response can appear in both counts.</p>
+<div class="scroll wide" tabindex="0" aria-label="Detailed results by engine and concurrency"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Engine</th>
+<th style="text-align: right;">Concurrent requests</th>
+<th style="text-align: right;">Audio received per second</th>
+<th style="text-align: right;">Median start</th>
+<th style="text-align: right;">Responses with stalls</th>
+<th style="text-align: right;">RTF ≥ 1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">SGLang-Omni</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2.87 s</td>
+<td style="text-align: right;">0.95 s</td>
+<td style="text-align: right;">0/310</td>
+<td style="text-align: right;">0/310</td>
+</tr>
+<tr>
+<td style="text-align: left;">SGLang-Omni</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">3.72 s</td>
+<td style="text-align: right;">1.07 s</td>
+<td style="text-align: right;">0/161</td>
+<td style="text-align: right;">0/161</td>
+</tr>
+<tr>
+<td style="text-align: left;">SGLang-Omni</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4.26 s</td>
+<td style="text-align: right;">1.24 s</td>
+<td style="text-align: right;">3/303</td>
+<td style="text-align: right;">41/303</td>
+</tr>
+<tr>
+<td style="text-align: left;">vLLM-Omni</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2.82 s</td>
+<td style="text-align: right;">1.62 s</td>
+<td style="text-align: right;">3/304</td>
+<td style="text-align: right;">12/304</td>
+</tr>
+<tr>
+<td style="text-align: left;">vLLM-Omni</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">3.09 s</td>
+<td style="text-align: right;">2.91 s</td>
+<td style="text-align: right;">16/132</td>
+<td style="text-align: right;">64/132</td>
+</tr>
+<tr>
+<td style="text-align: left;">vLLM-Omni</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">3.20 s</td>
+<td style="text-align: right;">4.01 s</td>
+<td style="text-align: right;">78/231</td>
+<td style="text-align: right;">195/231</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Audio received per second</strong> (<code>received_rtfx</code>) uses the arrival time of each chunk. We summed the duration of valid audio received inside the window and divided by the window length. Chunks count even if their request began earlier or ended later. Counting only requests that started and finished inside the window would have understated SGLang-Omni’s throughput at 32 concurrent requests, reporting 4.50 instead of 5.96 seconds of audio per second.</p>
+<p><strong>Transcription scoring.</strong> The 650 SeedTTS-EN clips contained 7,816 reference words under the <code>basic_v1</code> normalization rules. We counted 149 edits for faster-whisper (CTranslate2 HIP), 161 for whisper.cpp (HIP) and 162 for Transformers (SDPA FP16). Native vLLM (FP16) produced 380, 1,864 and 1,278 edits at concurrency levels of 1, 8 and 32 respectively. The five worst transcripts at eight concurrent requests accounted for 1,426 edits.</p>
+<p><strong>Separate startup failure.</strong> During a vLLM-Omni test of MiMo-V2.5-ASR, the process exited unexpectedly after the audio tokenizer logged <code>Running warmup encode/decode...</code>. That run produced no transcript to score and is separate from the Whisper comparison.</p>
+<p>The summary CSV available at the bottom of this page contains 84 rows covering 14 measurement windows and six buffer settings per window. Each set of six rows reuses the same requests. Summing request counts across settings would count each request six times. The companion reproduction guide (<code>REPRODUCE.md</code> in the report directory) lists the commands and the models, prompts, datasets and patches you’ll need to supply.</p>
+<footer><span>ROCM-OMNI-BENCH · W7900D</span><button id="download">Download CSV (84 rows)</button></footer></main>
+<script>
+const csv="engine,concurrency,run,warmup_s,window_s,started_n,http_200_valid,unique_inputs,received_rtfx,peak_gib,rtf_ge_1,buffer_ms,start_p50_ms,underrun_n,max_single_gap_ms,requests_single_gap_gt_1s,requests_total_gap_gt_1s,rtf_ge_1_or_single_gap_gt_1s,request_trace_sha256\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,100,262.4,310,479.49,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,200,262.4,310,479.49,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,400,489.2,1,239.49,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,600,951.5,0,0,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,800,951.5,0,0,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,2,standard,60.0,900.0,310,310,60,2.86622,42.067,0,1000,951.5,0,0,0,0,0,c8fdc543c1abef920efca1ac5cf48a4a13fdf5c253da12091ac9b478ee98b0cd\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,100,281.9,161,433.52,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,200,281.9,161,433.52,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,400,544.3,32,235.49,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,600,1068.3,0,0,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,800,1068.3,0,0,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,3,standard,45.0,360.0,161,161,60,3.71822,42.166,0,1000,1068.3,0,0,0,0,0,48310c1737ceadc6ff59f5b68c53db5149d66725678fa18ad1846329548229da\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,100,302.3,303,569.84,0,4,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,200,302.3,303,569.84,0,4,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,400,615.8,294,493.05,0,2,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,600,1239.2,3,457.54,0,0,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,800,1239.2,3,457.54,0,0,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,4,standard,60.0,600.0,303,303,60,4.26187,42.27,41,1000,1239.2,3,457.54,0,0,41,f31c5617c37813dc219c9b38299be772b1d8632e35fae3e5b3a845a8e9d2bb12\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,100,513.7,116,937.61,0,111,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,200,513.7,116,937.61,0,111,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,400,969.8,116,697.61,0,91,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,600,1932.9,96,629.11,0,72,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,800,1932.9,96,629.11,0,72,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,8,standard,30.0,180.0,116,116,60,5.304,42.674,116,1000,1932.9,96,629.11,0,72,116,ca0298c963135d82958e1072dede4d73dac36a6d925978d955d29601f203ddb3\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,100,1021.9,119,2842.74,119,119,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,200,1021.9,119,2842.74,119,119,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,400,1805.4,119,2602.74,117,119,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,600,3469.7,117,2600.09,97,108,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,800,3469.7,117,2600.09,97,108,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,16,standard,45.0,180.0,119,119,60,5.79733,42.686,119,1000,3469.7,117,2600.09,97,108,119,33b4d18cf07cd9d3ad750f12bcda3232cfa13225171667d8d82c5b95bff7599f\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,100,1790.1,170,3991.61,170,170,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,200,1790.1,170,3991.61,170,170,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,400,3599.7,170,3991.61,170,170,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,600,6879.4,170,3991.61,167,167,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,800,6879.4,170,3991.61,167,167,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nsglang-omni,32,standard,60.0,240.0,170,170,60,5.963,42.707,170,1000,6879.4,170,3991.61,167,167,170,962793455a73cbf7f686ca45a33b6807c1b6249beedfdf1de23d0865985c01fa\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,100,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,200,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,400,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,600,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,800,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,2,standard,60.0,900.0,304,304,60,2.8184,16.545,12,1000,1616.7,3,23940.69,2,2,12,1d50ff92955eef22a1fefccc305ec639143e7ec46b66aed8d9eced94464fe3b8\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,100,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,200,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,400,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,600,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,800,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,3,standard,45.0,360.0,132,132,60,3.09356,16.539,64,1000,2912.5,16,7983.01,3,3,64,5b6dfe01968e5c6461d13449fd45634b41b17b7738e29b7a02a446bd6a51871e\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,100,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,200,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,400,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,600,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,800,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,4,standard,60.0,600.0,231,231,60,3.19853,16.623,195,1000,4007.2,78,9395.92,7,8,195,490c305b05a3b71a4cc5e87a95edc3a2e46b899ae13ee7bccb2d611be2ae5ecf\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,100,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,200,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,400,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,600,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,800,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,initial_en_only,30.0,180.0,20,20,20,0.76578,16.78,20,1000,10438.8,19,39948.88,19,19,20,89585246e8d6ee5097a1119f15b0e946748b5b1de200e4dc33a72e523eea3630\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,100,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,200,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,400,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,600,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,800,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_cold,30.0,180.0,58,58,58,2.78133,16.924,58,1000,7548.3,49,2216.65,46,46,58,1577435df23fc1b7ee470c0f0bcd3dac20a82e4d6ff92d095d3b642b73e5de04\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,100,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,200,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,400,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,600,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,800,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,8,run_warm,30.0,180.0,73,73,60,3.444,16.924,73,1000,7794.7,63,2306.5,60,60,73,e2ffb005b5d73afc7f50d5966969afe339cd529ecf67e267de03ecc5e551dc9b\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,100,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,200,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,400,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,600,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,800,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,16,standard,45.0,180.0,73,73,60,3.17244,17.016,73,1000,16097.4,66,11639.88,66,66,73,6c1c46c18dbe5fa7ae375e57f07eaa22865a7cf046fd9efc9d1bc058ea67c906\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,100,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,200,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,400,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,600,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,800,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\nvllm-omni,32,standard,60.0,240.0,105,105,60,3.436,16.931,105,1000,30856.1,93,21855.56,93,93,105,182094f34b2f930369ab762e21c58bb06dde17a3548031248bcb33875a279aa9\r\n";
+const [columns,...lines]=csv.trim().split(/\r?\n/).map(line=>line.split(','));
+const rows=lines.map(line=>Object.fromEntries(columns.map((key,i)=>[key,line[i]])));
+const c=document.querySelector('#conc'),b=document.querySelector('#buffer');
+function metric(title,ratio,value){return '<div class="metric"><span>'+title+'</span><div class="bar"><div style="width:'+100*ratio+'%"></div></div><span>'+value+'</span></div>'}
+function draw(){
+ document.querySelector('#plot').innerHTML=rows.filter(r=>r.concurrency===c.value&&r.buffer_ms===b.value).map(r=>{
+ const sg=r.engine==='sglang-omni',rate=r.underrun_n/r.started_n;
+ return '<article style="--ink:'+(sg?'#7be5c5':'#ffc681')+'"><b>'+(sg?'SGLang-Omni':'vLLM-Omni')+'</b>'+metric('Median start',r.start_p50_ms/5000,(r.start_p50_ms/1000).toFixed(2)+' s')+metric('With stalls',rate,r.underrun_n+' / '+r.started_n+' · '+(rate*100).toFixed(1)+'%')+'</article>'
+ }).join('')
+}
+b.onchange=c.onchange=draw;draw();
+document.querySelector('#download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='W7900D.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+</script></html>

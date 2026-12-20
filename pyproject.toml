@@ -18,6 +18,13 @@ dev = [
     "pytest>=8.0.0",
     "ruff>=0.6.0",
 ]
+whisper-scoring = [
+    "openai-whisper>=20240930",
+    "zhon>=2.0.2",
+]
+fast-client = [
+    "aiohttp>=3.10.0",
+]
 
 [project.scripts]
 rocm-omni-bench = "bench.cli:main"

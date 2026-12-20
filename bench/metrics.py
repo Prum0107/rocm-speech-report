@@ -247,10 +247,23 @@ def validate_wav_bytes(data: bytes) -> AudioCheck:
             sampwidth = wf.getsampwidth()
             sample_rate = wf.getframerate()
             nframes = wf.getnframes()
+            if sample_rate <= 0 or nframes <= 0 or channels <= 0 or sampwidth <= 0:
+                return AudioCheck(
+                    False,
+                    0.0,
+                    sample_rate,
+                    channels,
+                    sampwidth,
+                    len(data),
+                    error="WAV header reports zero frames or invalid format",
+                )
+            frames = wf.readframes(nframes)
     except (wave.Error, EOFError) as exc:
         return AudioCheck(False, None, None, None, None, len(data), error=f"invalid WAV: {exc}")
 
-    if sample_rate <= 0 or nframes <= 0 or channels <= 0 or sampwidth <= 0:
+    frame_bytes = channels * sampwidth
+    expected_pcm_bytes = nframes * frame_bytes
+    if not frames:
         return AudioCheck(
             False,
             0.0,
@@ -258,7 +271,20 @@ def validate_wav_bytes(data: bytes) -> AudioCheck:
             channels,
             sampwidth,
             len(data),
-            error="WAV header reports zero frames or invalid format",
+            error="WAV payload contains no audio frames",
+        )
+    if len(frames) < expected_pcm_bytes or len(frames) % frame_bytes != 0:
+        return AudioCheck(
+            False,
+            None,
+            sample_rate,
+            channels,
+            sampwidth,
+            len(data),
+            error=(
+                f"truncated WAV payload: header declares {expected_pcm_bytes} PCM bytes "
+                f"({nframes} frames), got {len(frames)} bytes"
+            ),
         )
     return AudioCheck(
         valid=True,

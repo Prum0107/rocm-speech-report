@@ -9,3 +9,5 @@ build/
 .DS_Store
 *.whl
 results/*.json
+.local_staging/
+BENCH_VERSION.json
